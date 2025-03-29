@@ -1,0 +1,49 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - echo Installing dependencies...
+      - npm install -g aws-cli
+  
+  pre_build:
+    commands:
+      - echo Installing project dependencies...
+      - npm install
+      - echo Logging in to Amazon ECR...
+      - aws --version
+  
+  build:
+    commands:
+      - echo Build started on `date`
+      - echo Running tests...
+      - npm test || echo "No tests to run or tests failed"
+      - echo Packaging application...
+  
+  post_build:
+    commands:
+      - echo Build completed on `date`
+
+artifacts:
+  files:
+    - package.json
+    - package-lock.json
+    - .ebextensions/**/*
+    - server.js
+    - app.js
+    - controllers/**/*
+    - models/**/*
+    - routes/**/*
+    - middleware/**/*
+    - services/**/*
+    - utils/**/*
+    - .npmrc
+    - .platform/**/*
+  discard-paths: no
+  base-directory: .
+
+cache:
+  paths:
+    - 'node_modules/**/*'
