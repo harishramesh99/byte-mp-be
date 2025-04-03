@@ -39,6 +39,7 @@ artifacts:
     - middleware/**/*
     - services/**/*
     - utils/**/*
+    - config/**/*
     - .npmrc
     - .platform/**/*
   discard-paths: no
