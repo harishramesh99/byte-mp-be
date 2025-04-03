@@ -6,18 +6,21 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 
-
+require('dotenv').config();
 // Import routes (we'll create these later)
+
+
+// Load environment variables
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const orderRoutes = require('./routes/orderRoutes');
+const testRoutes = require('./routes/testRoutes');
 
-// Load environment variables
-require('dotenv').config();
 
 // Initialize Express app
 const app = express();
+
 
 // Connect to MongoDB
 mongoose.connect(process.env.MONGODB_URI, {
@@ -80,7 +83,12 @@ mongoose.connect(process.env.MONGODB_URI, {
   );
 
 // Middleware
-app.use(cors());
+// CORS configuration
+app.use(cors({
+  origin: ['http://localhost:5173', 'http://localhost:3000'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(helmet());
 app.use(morgan('dev'));
 app.use(express.json());
@@ -88,6 +96,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/test', testRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/orders', orderRoutes);
@@ -129,6 +138,9 @@ app.use((req, res) => {
     message: 'API endpoint not found',
   });
 });
+
+
+
 
 
 // Load environment variables

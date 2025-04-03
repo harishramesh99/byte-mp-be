@@ -51,6 +51,57 @@ exports.register = async (req, res, next) => {
   }
 };
 
+// Middleware to protect routes - verify JWT
+exports.protect = async (req, res, next) => {
+  try {
+    // 1) Get token from header
+    let token;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+      token = req.headers.authorization.split(' ')[1];
+    }
+    
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required. Please log in.',
+      });
+    }
+    
+    // 2) Verify token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    
+    // 3) Check if user still exists
+    const user = await User.findById(decoded.id);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'The user for this token no longer exists.',
+      });
+    }
+    
+    // 4) Set user in request
+    req.user = user;
+    next();
+  } catch (error) {
+    if (error.name === 'JsonWebTokenError') {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid token. Please log in again.',
+      });
+    }
+    
+    if (error.name === 'TokenExpiredError') {
+      return res.status(401).json({
+        success: false,
+        message: 'Your token has expired. Please log in again.',
+      });
+    }
+    
+    next(error);
+  }
+};
+
+
 // Login user
 exports.login = async (req, res, next) => {
   try {
@@ -158,3 +209,6 @@ exports.updatePassword = async (req, res, next) => {
     next(error);
   }
 };
+
+
+exports.createSendToken = createSendToken;

@@ -1,17 +1,18 @@
+// routes/authRoutes.js (add to existing routes)
 const express = require('express');
-const authController = require('../controllers/authController');
-const authMiddleware = require('../middleware/auth');
-
 const router = express.Router();
+const authController = require('../controllers/authController');
+const firebaseAuthController = require('../controllers/firebaseAuthController');
 
-// Public routes
+// Your existing routes
 router.post('/register', authController.register);
 router.post('/login', authController.login);
+router.get('/me', authController.protect, authController.getMe);
+router.patch('/updateMe', authController.protect, authController.updateMe);
+router.patch('/updatePassword', authController.protect, authController.updatePassword);
 
-// Protected routes
-router.use(authMiddleware.protect); // All routes below require authentication
-router.get('/me', authController.getMe);
-router.patch('/update-me', authController.updateMe);
-router.patch('/update-password', authController.updatePassword);
+// Firebase Auth routes
+router.post('/firebase/login', firebaseAuthController.authenticateWithFirebase);
+router.post('/firebase/verify', firebaseAuthController.getUserFromToken);
 
 module.exports = router;

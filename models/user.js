@@ -1,63 +1,60 @@
+// models/user.js (add to existing model)
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 
 const userSchema = new mongoose.Schema({
+  // Your existing fields
+  name: {
+    type: String,
+    required: [true, 'Please provide your name']
+  },
   email: {
     type: String,
-    required: [true, 'Email is required'],
+    required: [true, 'Please provide your email'],
     unique: true,
-    lowercase: true,
-    trim: true,
+    lowercase: true
   },
   password: {
     type: String,
-    required: [true, 'Password is required'],
-    minlength: [8, 'Password must be at least 8 characters'],
-    select: false,
-  },
-  name: {
-    type: String,
-    required: [true, 'Name is required'],
-    trim: true,
+    select: false
   },
   role: {
     type: String,
     enum: ['buyer', 'seller', 'admin'],
-    default: 'buyer',
+    default: 'buyer'
   },
+  // Add Firebase UID field
+  firebaseUid: {
+    type: String,
+    unique: true,
+    sparse: true // Allows null values while maintaining uniqueness
+  },
+  profilePhoto: String,
   active: {
     type: Boolean,
-    default: true,
+    default: true
   },
   createdAt: {
     type: Date,
-    default: Date.now,
+    default: Date.now
   },
-  updatedAt: {
-    type: Date,
-    default: Date.now,
-  },
+  updatedAt: Date
 });
 
-// Password encryption middleware
-userSchema.pre('save', async function (next) {
-  // Only run if password is modified
-  if (!this.isModified('password')) return next();
-  
-  try {
-    // Hash password with cost factor of 12
-    this.password = await bcrypt.hash(this.password, 12);
-    next();
-  } catch (error) {
-    next(error);
-  }
+// Your existing password hashing middleware
+userSchema.pre('save', async function(next) {
+  // Only run this if password was modified
+  if (!this.isModified('password') || !this.password) return next();
+
+  // Hash the password
+  this.password = await bcrypt.hash(this.password, 12);
+  next();
 });
 
-// Method to compare passwords
-userSchema.methods.comparePassword = async function (candidatePassword) {
+// Your existing password comparison method
+userSchema.methods.comparePassword = async function(candidatePassword) {
+  if (!this.password) return false;
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
-const User = mongoose.model('User', userSchema);
-
-module.exports = User;
+module.exports = mongoose.model('User', userSchema);

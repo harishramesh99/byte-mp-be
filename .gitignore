@@ -21,3 +21,4 @@ coverage/
 
 # Optional: Uploaded files (if you store temp uploads locally)
 uploads/
+serviceAccount.json
