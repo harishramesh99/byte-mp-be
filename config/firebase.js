@@ -1,29 +1,23 @@
-// config/firebase.js
 const admin = require('firebase-admin');
 
 try {
-  // Add a safe check for the private key
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY 
-    ? process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n') 
-    : undefined;
-  
-  // For debugging
-  console.log('Project ID:', process.env.FIREBASE_PROJECT_ID);
-  console.log('Client Email:', process.env.FIREBASE_CLIENT_EMAIL);
-  console.log('Private Key exists:', !!process.env.FIREBASE_PRIVATE_KEY);
-  
+  // Decode base64
+  const serviceAccountBase64 = process.env.FIREBASE_CONFIG_B64;
+  if (!serviceAccountBase64) {
+    throw new Error("Missing FIREBASE_CONFIG_B64 in environment");
+  }
+
+  const serviceAccountJson = Buffer.from(serviceAccountBase64, 'base64').toString('utf-8');
+  const serviceAccount = JSON.parse(serviceAccountJson);
+
   admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: privateKey
-    })
+    credential: admin.credential.cert(serviceAccount)
   });
-  
-  console.log('Firebase Admin SDK initialized successfully');
-} catch (error) {
-  console.error('Firebase initialization error:', error);
-  throw error;
+
+  console.log('✅ Firebase Admin SDK initialized');
+} catch (err) {
+  console.error('🔥 Firebase initialization error:', err);
+  throw err;
 }
 
 module.exports = admin;
