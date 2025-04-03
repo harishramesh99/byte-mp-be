@@ -4,13 +4,13 @@ const admin = require('firebase-admin');
 // Initialize the AWS SDK S3 client
 const s3 = new AWS.S3();
 
-const serviceAccountUrl = 'https://secret-firebase.s3.us-east-1.amazonaws.com/serviceAccount.json';
-
+const serviceAccountUrl = process.env.SERVICE_ACCOUNT_URL 
 try {
   // Fetch the service account JSON file from S3
   const params = {
-    Bucket: 'secret-firebase', // your S3 bucket name
-    Key: 'serviceAccount.json' // the file name
+    Bucket: process.env.AWS_S3_BUCKET, // your S3 bucket name
+    Key: process.env.AWS_S3_KEY
+    // the file name
   };
 
   s3.getObject(params, (err, data) => {
