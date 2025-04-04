@@ -85,7 +85,7 @@ mongoose.connect(process.env.MONGODB_URI, {
 // Middleware
 // CORS configuration
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://localhost:3000','https://byte-mp-fe.vercel.app/', 'https://op3u1044ch.execute-api.us-east-1.amazonaws.com/prod'],
+  origin: ['http://localhost:5173', 'http://localhost:3000','https://byte-mp-fe.vercel.app/', 'https://op3u1044ch.execute-api.us-east-1.amazonaws.com/prod','onk.bytesma.com','api.bytesma.com'],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
