@@ -27,6 +27,10 @@ const productSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Thumbnail URL is required'],
   },
+  additionalImages: [{
+    fileKey: String,
+    url: String
+  }],
   fileKey: {
     type: String,
     required: [true, 'File key is required'],

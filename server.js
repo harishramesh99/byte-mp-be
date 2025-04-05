@@ -91,7 +91,8 @@ app.use(cors({
     'https://byte-mp-fe.vercel.app',  // Remove trailing slash
     'https://op3u1044ch.execute-api.us-east-1.amazonaws.com/prod',
     'https://onk.bytesma.com',  // Add https://
-    'https://api.bytesma.com'   // Add https://
+    'https://api.bytesma.com',
+       // Add https://
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
