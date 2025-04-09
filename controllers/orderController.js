@@ -8,16 +8,29 @@ exports.createCheckoutSession = async (req, res, next) => {
   try {
     const { productId } = req.body;
     
-    // Get the product
+    // Detailed logging
+    console.log('Checkout Session Request:', {
+      productId,
+      userId: req.user._id
+    });
+
+    // Get the product with detailed error handling
     const product = await Product.findById(productId);
-    if (!product || !product.active) {
+    if (!product) {
       return res.status(404).json({
         success: false,
-        message: 'Product not found or unavailable',
+        message: 'Product not found',
+      });
+    }
+
+    if (!product.active) {
+      return res.status(400).json({
+        success: false,
+        message: 'Product is not available',
       });
     }
     
-    // Prevent buying your own product
+    // Prevent buying own product
     if (product.seller.toString() === req.user._id.toString()) {
       return res.status(400).json({
         success: false,
@@ -40,11 +53,10 @@ exports.createCheckoutSession = async (req, res, next) => {
       });
     }
     
-    // Create the success and cancel URLs
-// Create the success and cancel URLs
-const origin = req.get('origin') || 'http://localhost:3000';
-const successUrl = `${origin}/purchase/success?session_id={CHECKOUT_SESSION_ID}`;
-const cancelUrl = `${origin}/products/${productId}`;
+    // Create URLs
+    const origin = req.get('origin') || 'http://localhost:3000';
+    const successUrl = `${origin}/purchase/success?session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${origin}/products/${productId}`;
     
     // Create Stripe checkout session
     const session = await stripeService.createCheckoutSession(
@@ -55,13 +67,22 @@ const cancelUrl = `${origin}/products/${productId}`;
     );
     
     // Create a pending order
-    await Order.create({
+    const order = await Order.create({
       buyer: req.user._id,
       product: productId,
       seller: product.seller,
       amount: product.price,
       status: 'pending',
       paymentIntentId: session.payment_intent,
+      paymentDetails: {
+        sessionId: session.id,
+        method: 'stripe'
+      }
+    });
+
+    console.log('Pending Order Created:', {
+      orderId: order._id,
+      sessionId: session.id
     });
     
     res.status(200).json({
@@ -70,6 +91,10 @@ const cancelUrl = `${origin}/products/${productId}`;
       url: session.url,
     });
   } catch (error) {
+    console.error('Checkout Session Creation Error:', {
+      message: error.message,
+      stack: error.stack
+    });
     next(error);
   }
 };
@@ -79,54 +104,54 @@ const cancelUrl = `${origin}/products/${productId}`;
 exports.handleStripeWebhook = async (req, res, next) => {
   try {
     const signature = req.headers['stripe-signature'];
-    let event;
+    const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
     
+    let event;
     try {
-      const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-      
-      // Use body as the raw body for webhook verification
       event = stripe.webhooks.constructEvent(
-        req.body, // Express.raw middleware keeps this as a Buffer
+        req.body,
         signature,
         process.env.STRIPE_WEBHOOK_SECRET
       );
-      console.log('Webhook event constructed:', event.type);
     } catch (err) {
-      console.error('Webhook signature verification failed:', err.message);
+      console.error('Webhook verification failed:', err);
       return res.status(400).send(`Webhook Error: ${err.message}`);
     }
     
-    // Process the event based on its type
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object;
       
-      // Log session details for debugging
-      console.log('Session metadata:', session.metadata);
+      console.log('Webhook Complete Session:', {
+        metadata: session.metadata,
+        sessionId: session.id
+      });
       
-      // Find and update the order using metadata
-      if (session.metadata && session.metadata.productId && session.metadata.buyerId) {
-        const updated = await Order.findOneAndUpdate(
-          { 
-            product: session.metadata.productId, 
-            buyer: session.metadata.buyerId,
-            status: 'pending'
+      // Update order with session details
+      const updatedOrder = await Order.findOneAndUpdate(
+        { 
+          product: session.metadata.productId, 
+          buyer: session.metadata.buyerId,
+          status: 'pending'
+        },
+        { 
+          status: 'paid',
+          paymentIntentId: session.id,  // Use session ID as payment intent
+          paymentDetails: {
+            sessionId: session.id,
+            method: 'stripe'
           },
-          { 
-            status: 'paid',
-            paymentMethod: session.payment_method_types[0],
-            paymentIntentId: session.payment_intent || 'direct-payment',
-            updatedAt: Date.now(),
-          },
-          { new: true }
-        );
-        console.log('Updated order by metadata:', updated ? updated._id : 'none found');
-      }
+          updatedAt: Date.now()
+        },
+        { new: true }
+      );
+      
+      console.log('Webhook Order Update:', updatedOrder);
     }
     
     res.status(200).json({ received: true });
-  } catch (error) {
+  }catch (error) {
     console.error('Webhook processing error:', error);
-    next(error);
+    res.status(500).send('Webhook processing failed');
   }
 };
 
@@ -171,6 +196,38 @@ exports.getMySales = async (req, res, next) => {
     next(error);
   }
 };
+
+
+// Add this to your orderController.js
+exports.getReviewableOrders = async (req, res, next) => {
+  try {
+    const buyerId = req.user._id;
+    
+    // Get all paid orders
+    const orders = await Order.find({
+      buyer: buyerId,
+      status: 'paid'
+    }).populate('product', 'title thumbnailUrl');
+    
+    // Get all order IDs that have already been reviewed
+    const reviewedOrderIds = await Review.find({ buyer: buyerId })
+      .distinct('order');
+    
+    // Filter out orders that have already been reviewed
+    const reviewableOrders = orders.filter(
+      order => !reviewedOrderIds.includes(order._id.toString())
+    );
+    
+    res.status(200).json({
+      success: true,
+      count: reviewableOrders.length,
+      data: reviewableOrders
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
 // Get signed URL for downloading purchased product
 exports.getDownloadUrl = async (req, res, next) => {
@@ -220,6 +277,175 @@ exports.getDownloadUrl = async (req, res, next) => {
       downloadUrl,
     });
   } catch (error) {
+    next(error);
+  }
+};
+
+
+
+exports.getSuccessfulOrder = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    
+    const order = await Order.findOne({ 
+      $or: [
+        { paymentIntentId: sessionId },
+        { 'paymentDetails.sessionId': sessionId }
+      ],
+      buyer: req.user._id
+    })
+    .populate('product')
+    .populate('seller', 'name')
+    .populate('buyer', 'name email');
+    
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found'
+      });
+    }
+    
+    res.status(200).json({
+      success: true,
+      order
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve order details'
+    });
+  }
+};
+
+
+// Add this to your orderController.js
+
+// Create a checkout session for cart
+exports.createCartCheckoutSession = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    
+    // Get user's cart
+    const cart = await Cart.findOne({ user: userId })
+      .populate('items.product');
+    
+    if (!cart || cart.items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Your cart is empty'
+      });
+    }
+    
+    // Create URLs
+    const origin = req.get('origin') || 'http://localhost:3000';
+    const successUrl = `${origin}/purchase/success?session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${origin}/cart`;
+    
+    // Initialize line items for Stripe
+    const lineItems = [];
+    const metadata = { userId: userId.toString() };
+    
+    // Add cart items to line items
+    for (let i = 0; i < cart.items.length; i++) {
+      const item = cart.items[i];
+      const product = item.product;
+      
+      if (!product || !product.active) {
+        continue; // Skip inactive products
+      }
+      
+      // Prevent buying own product
+      if (product.seller.toString() === userId.toString()) {
+        continue;
+      }
+      
+      // Check if already purchased
+      const existingOrder = await Order.findOne({
+        buyer: userId,
+        product: product._id,
+        status: 'paid'
+      });
+      
+      if (existingOrder) {
+        continue; // Skip already purchased products
+      }
+      
+      lineItems.push({
+        price_data: {
+          currency: 'usd',
+          product_data: {
+            name: product.title,
+            description: product.description.substring(0, 250),
+            images: product.thumbnailUrl ? [product.thumbnailUrl] : []
+          },
+          unit_amount: Math.round(product.price * 100) // Convert to cents
+        },
+        quantity: 1
+      });
+      
+      // Add product ID to metadata
+      metadata[`product_${i}`] = product._id.toString();
+    }
+    
+    if (lineItems.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No valid products in cart to checkout'
+      });
+    }
+    
+    // Create Stripe checkout session
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ['card'],
+      line_items: lineItems,
+      mode: 'payment',
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      metadata
+    });
+    
+    // Create pending orders for each product
+    for (let i = 0; i < cart.items.length; i++) {
+      const item = cart.items[i];
+      const product = item.product;
+      
+      // Skip invalid products
+      if (!product || !product.active || product.seller.toString() === userId.toString()) {
+        continue;
+      }
+      
+      // Skip already purchased products
+      const existingOrder = await Order.findOne({
+        buyer: userId,
+        product: product._id,
+        status: 'paid'
+      });
+      
+      if (existingOrder) {
+        continue;
+      }
+      
+      await Order.create({
+        buyer: userId,
+        product: product._id,
+        seller: product.seller,
+        amount: product.price,
+        status: 'pending',
+        paymentIntentId: session.id,
+        paymentDetails: {
+          sessionId: session.id,
+          method: 'stripe'
+        }
+      });
+    }
+    
+    res.status(200).json({
+      success: true,
+      sessionId: session.id,
+      url: session.url
+    });
+  } catch (error) {
+    console.error('Cart Checkout Error:', error);
     next(error);
   }
 };

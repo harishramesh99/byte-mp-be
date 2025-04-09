@@ -52,11 +52,17 @@ exports.getAllProducts = async (req, res, next) => {
   }
 };
 
-// Get single product by ID
+
+// Add this to your existing getProductById function in productController.js
 exports.getProductById = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id)
-      .populate('seller', 'name');
+      .populate('seller', 'name')
+      .populate({
+        path: 'reviews',
+        options: { sort: { createdAt: -1 }, limit: 10 },
+        populate: { path: 'buyer', select: 'name profilePhoto' }
+      });
     
     if (!product) {
       return res.status(404).json({

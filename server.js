@@ -16,7 +16,9 @@ const productRoutes = require('./routes/productRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const testRoutes = require('./routes/testRoutes');
+const reviewRoutes = require('./routes/reviewRoutes');
 
+const cartRoutes = require('./routes/cartRoutes');
 
 // Initialize Express app
 const app = express();
@@ -111,7 +113,8 @@ app.use('/api/test', testRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/orders', orderRoutes);
-
+app.use('/api/cart', cartRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // In app.js, after your API routes
 app.get('/purchase/success', (req, res) => {

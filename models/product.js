@@ -65,6 +65,16 @@ const productSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  reviewStats: {
+    averageRating: {
+      type: Number,
+      default: 0
+    },
+    totalReviews: {
+      type: Number,
+      default: 0
+    }
+  }
 }, {
   toJSON: { virtuals: true },
   toObject: { virtuals: true },
@@ -73,6 +83,12 @@ const productSchema = new mongoose.Schema({
 // Virtual field for formatted price
 productSchema.virtual('formattedPrice').get(function() {
   return `$${this.price.toFixed(2)}`;
+});
+
+productSchema.virtual('reviews', {
+  ref: 'Review',
+  localField: '_id',
+  foreignField: 'product'
 });
 
 const Product = mongoose.model('Product', productSchema);

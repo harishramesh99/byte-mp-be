@@ -25,14 +25,47 @@ const createSendToken = (user, statusCode, res) => {
 // Register a new user
 exports.register = async (req, res, next) => {
   try {
+    // IMPORTANT: Log all incoming data for debugging
+    console.log('Received registration data:', req.body);
+
     const { name, email, password, role } = req.body;
+    
+    // Explicit validation checks
+    if (!name) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name is required'
+      });
+    }
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email is required'
+      });
+    }
+
+    if (!password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password is required'
+      });
+    }
+
+    // Check for minimum password length
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters'
+      });
+    }
     
     // Check if user already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: 'Email is already registered',
+        message: 'Email is already registered'
       });
     }
     
@@ -41,13 +74,21 @@ exports.register = async (req, res, next) => {
       name,
       email,
       password,
-      role: role || 'buyer', // Default to buyer if no role specified
+      role: role || 'buyer'
     });
     
-    // Sign and send JWT token
+    // Send token
     createSendToken(user, 201, res);
   } catch (error) {
-    next(error);
+    // CRITICAL: Log the full error for debugging
+    console.error('FULL REGISTRATION ERROR:', error);
+
+    // Send detailed error response
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Registration failed',
+      errorDetails: error
+    });
   }
 };
 
