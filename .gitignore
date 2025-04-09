@@ -22,3 +22,8 @@ coverage/
 # Optional: Uploaded files (if you store temp uploads locally)
 uploads/
 serviceAccount.json
+
+# Elastic Beanstalk Files
+.elasticbeanstalk/*
+!.elasticbeanstalk/*.cfg.yml
+!.elasticbeanstalk/*.global.yml
