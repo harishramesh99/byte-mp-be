@@ -25,4 +25,4 @@ router.get('/my-purchases', authMiddleware.isBuyer, orderController.getMyPurchas
 router.get('/:orderId/download', authMiddleware.isBuyer, orderController.getDownloadUrl);
 router.get('/my-sales', authMiddleware.isSeller, orderController.getMySales);
 
-module.exports = router;
+module.exports = router;    

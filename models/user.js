@@ -34,6 +34,11 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  status: {
+    type: String,
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'pending' // New sellers are pending by default
+  },
   createdAt: {
     type: Date,
     default: Date.now
@@ -56,5 +61,7 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
   if (!this.password) return false;
   return await bcrypt.compare(candidatePassword, this.password);
 };
+
+
 
 module.exports = mongoose.model('User', userSchema);

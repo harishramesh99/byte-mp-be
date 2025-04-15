@@ -1,5 +1,19 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user');
+const nodemailer = require('nodemailer');
+
+
+// Configure email transporter - add this at the top of your file
+const transporter = nodemailer.createTransport({
+  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+  port: process.env.EMAIL_PORT || 587,
+  secure: process.env.EMAIL_SECURE === 'true',
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASSWORD
+  }
+});
+
 
 // Helper function to sign JWT token
 const signToken = (id) => {
@@ -74,8 +88,10 @@ exports.register = async (req, res, next) => {
       name,
       email,
       password,
-      role: role || 'buyer'
+      role: role || 'buyer',
+      status: role === 'seller' ? 'pending' : undefined
     });
+    
     
     // Send token
     createSendToken(user, 201, res);
@@ -144,35 +160,53 @@ exports.protect = async (req, res, next) => {
 
 
 // Login user
+// In your authController.js login function
 exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    
-    // Check if email and password exist
     if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide email and password',
-      });
+      return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
-    
-    // Find user and include password for verification
+
     const user = await User.findOne({ email }).select('+password');
-    
-    // Check if user exists and password is correct
-    if (!user || !(await user.comparePassword(password))) {
-      return res.status(401).json({
-        success: false,
-        message: 'Incorrect email or password',
-      });
+
+    if (!user) {
+      console.log('[LOGIN FAIL] No user found with email:', email);
+      return res.status(401).json({ success: false, message: 'Incorrect email or password' });
     }
-    
-    // If everything is correct, sign and send token
+
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      console.log('[LOGIN FAIL] Password mismatch for email:', email);
+      return res.status(401).json({ success: false, message: 'Incorrect email or password' });
+    }
+
+    // ✅ Block seller login if not approved
+    if (user.role === 'seller') {
+      if (user.status === 'pending') {
+        return res.status(403).json({
+          success: false,
+          message: 'Your seller application is still pending approval.',
+        });
+      }
+
+      if (user.status === 'rejected') {
+        // Automatically downgrade to buyer
+        user.role = 'buyer';
+        user.status = undefined;
+        await user.save();
+        console.log(`[ROLE CHANGED] ${user.email} converted from rejected seller to buyer`);
+      }
+    }
+
+    console.log('[LOGIN SUCCESS]', user.email);
     createSendToken(user, 200, res);
   } catch (error) {
     next(error);
   }
 };
+
+
 
 // Get current user profile
 exports.getMe = async (req, res, next) => {
@@ -250,6 +284,9 @@ exports.updatePassword = async (req, res, next) => {
     next(error);
   }
 };
+
+
+
 
 
 exports.createSendToken = createSendToken;

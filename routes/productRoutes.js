@@ -8,13 +8,13 @@ const router = express.Router();
 router.get('/', productController.getAllProducts);
 router.get('/:id', productController.getProductById);
 
-// Protected routes
-router.use(authMiddleware.protect); // All routes below require authentication
+// Protected routes - all routes below require authentication
+router.use(authMiddleware.protect);
 
-// Seller only routes
-router.post('/', authMiddleware.isSeller, productController.createProduct);
-router.put('/:id', authMiddleware.isSeller, productController.updateProduct);
-router.delete('/:id', authMiddleware.isSeller, productController.deleteProduct);
-router.get('/seller/my-products', authMiddleware.isSeller, productController.getMyProducts);
+// Routes that require seller approval
+router.post('/', authMiddleware.isApprovedSeller, productController.createProduct);
+router.get('/seller/my-products', authMiddleware.isApprovedSeller, productController.getMyProducts);
+router.put('/:id', authMiddleware.isApprovedSeller, productController.updateProduct);
+router.delete('/:id', authMiddleware.isApprovedSeller, productController.deleteProduct);
 
 module.exports = router;

@@ -65,11 +65,14 @@ exports.restrictTo = (...roles) => {
 };
 
 // Middleware to check if user is a seller
+// In your middleware/auth.js file
 exports.isSeller = (req, res, next) => {
-  if (req.user.role !== 'seller' && req.user.role !== 'admin') {
+  if (req.user.role !== 'seller' || req.user.status !== 'approved') {
     return res.status(403).json({
       success: false,
-      message: 'This action requires seller privileges',
+      message: req.user.role === 'seller' 
+        ? `Your seller account is ${req.user.status}. Please wait for admin approval.` 
+        : 'This action requires seller privileges',
     });
   }
   next();
@@ -94,5 +97,29 @@ exports.isAdmin = (req, res, next) => {
       message: 'This action requires admin privileges',
     });
   }
+  next();
+};
+
+
+
+exports.isApprovedSeller = (req, res, next) => {
+  if (req.user.role !== 'seller') {
+    return res.status(403).json({
+      success: false,
+      message: 'This action requires seller privileges'
+    });
+  }
+  
+  if (req.user.status !== 'approved') {
+    return res.status(403).json({
+      success: false,
+      message: `Your seller account is ${req.user.status}. ${
+        req.user.status === 'pending' 
+        ? 'Please wait for admin approval before accessing seller features.' 
+        : 'Your application was rejected.'
+      }`
+    });
+  }
+  
   next();
 };
