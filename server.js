@@ -51,8 +51,10 @@ app.use(morgan('dev'));
 
 // CRITICAL: Webhook handlers MUST be placed BEFORE express.json middleware
 // CRITICAL: Webhook handlers MUST be placed BEFORE express.json middleware
+// CRITICAL: Webhook handlers MUST be placed BEFORE express.json middleware
 const webhookHandler = async (req, res) => {
   const signature = req.headers['stripe-signature'];
+  const Product = require('./models/product'); // Add this import
   
   try {
     const event = stripe.webhooks.constructEvent(
@@ -81,39 +83,36 @@ const webhookHandler = async (req, res) => {
           return res.status(200).json({ received: true, warning: 'No product IDs found' });
         }
         
-        const results = await Promise.all(productIds.map(async (productId) => {
+        // Update existing pending orders to paid
+        const updates = await Promise.all(productIds.map(async (productId) => {
           try {
-            // Get the product to get seller and price info
-            const product = await Product.findById(productId);
-            if (!product) {
-              return { productId, success: false, error: 'Product not found' };
-            }
-            
-            // Create a new paid order directly
-            const newOrder = await Order.create({
-              buyer: new mongoose.Types.ObjectId(userId),
-              product: new mongoose.Types.ObjectId(productId),
-              seller: product.seller,
-              amount: product.price,
-              status: 'paid',
-              paymentIntentId: session.payment_intent || session.id,
-              paymentDetails: {
-                sessionId: session.id,
-                method: 'stripe'
+            const updated = await Order.findOneAndUpdate(
+              {
+                buyer: new mongoose.Types.ObjectId(userId),
+                product: new mongoose.Types.ObjectId(productId),
+                status: 'pending'
               },
-              createdAt: new Date(),
-              updatedAt: new Date()
-            });
+              {
+                status: 'paid',
+                paymentIntentId: session.payment_intent || session.id,
+                paymentDetails: {
+                  sessionId: session.id,
+                  method: 'stripe'
+                },
+                updatedAt: new Date()
+              },
+              { new: true }
+            );
             
-            return { productId, orderId: newOrder._id, success: true };
+            return { productId, updated, success: !!updated };
           } catch (err) {
-            console.error(`Error creating order for product ${productId}:`, err);
+            console.error(`Error updating order for product ${productId}:`, err);
             return { productId, success: false, error: err.message };
           }
         }));
         
-        const successCount = results.filter(r => r.success).length;
-        console.log(`✅ Successfully created ${successCount}/${productIds.length} orders for session ${session.id}`);
+        const successCount = updates.filter(u => u.success).length;
+        console.log(`✅ Successfully updated ${successCount}/${productIds.length} orders for session ${session.id}`);
         
       } else {
         // Handle single product checkout
@@ -128,38 +127,60 @@ const webhookHandler = async (req, res) => {
         });
         
         try {
-          if (!buyerId || !productId) {
-            console.log('Missing buyerId or productId in metadata');
-            return res.status(200).json({ received: true });
-          }
-          
-          // Get the product to get seller and price info
-          const product = await Product.findById(productId);
-          if (!product) {
-            console.error('Product not found:', productId);
-            return res.status(200).json({ received: true });
-          }
-          
-          // Create a new paid order directly
-          const newOrder = await Order.create({
-            buyer: new mongoose.Types.ObjectId(buyerId),
-            product: new mongoose.Types.ObjectId(productId),
-            seller: product.seller,
-            amount: product.price,
-            status: 'paid',
-            paymentIntentId: session.payment_intent || session.id,
-            paymentDetails: {
-              sessionId: session.id,
-              method: 'stripe'
+          // Update any existing pending order to paid status
+          const updatedOrder = await Order.findOneAndUpdate(
+            {
+              buyer: new mongoose.Types.ObjectId(buyerId),
+              product: new mongoose.Types.ObjectId(productId),
+              status: 'pending'
             },
-            createdAt: new Date(),
-            updatedAt: new Date()
-          });
+            {
+              status: 'paid',
+              paymentIntentId: session.payment_intent || session.id,
+              paymentDetails: {
+                sessionId: session.id,
+                method: 'stripe'
+              },
+              updatedAt: new Date()
+            },
+            { new: true }
+          );
           
-          console.log(`✅ Created new paid order: ${newOrder._id}`);
-          
+          if (updatedOrder) {
+            console.log(`✅ Updated existing order to paid:`, updatedOrder._id);
+          } else {
+            console.log(`No pending order found, will create a new one`);
+            
+            try {
+              // Find the product to get seller and price info
+              const product = await Product.findById(productId);
+              
+              if (!product) {
+                console.error(`Product not found: ${productId}`);
+                return res.status(200).json({ received: true });
+              }
+              
+              // Create a new paid order
+              const newOrder = await Order.create({
+                buyer: new mongoose.Types.ObjectId(buyerId),
+                product: new mongoose.Types.ObjectId(productId),
+                seller: product.seller,
+                amount: product.price,
+                status: 'paid',
+                paymentIntentId: session.payment_intent || session.id,
+                paymentDetails: {
+                  sessionId: session.id,
+                  method: 'stripe'
+                }
+              });
+              
+              console.log(`✅ Created new paid order:`, newOrder._id);
+            } catch (err) {
+              console.error(`Error creating new order:`, err);
+            }
+          }
         } catch (err) {
-          console.error('Error creating single order:', err);
+          console.error('Error processing single product order:', err);
         }
       }
     }
