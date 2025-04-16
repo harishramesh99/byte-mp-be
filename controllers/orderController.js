@@ -73,7 +73,8 @@ exports.createCheckoutSession = async (req, res, next) => {
       seller: product.seller,
       amount: product.price,
       status: 'pending',
-      paymentIntentId: session.payment_intent,
+      // Change this line
+      paymentIntentId: session.id, // Use session.id instead of payment_intent
       paymentDetails: {
         sessionId: session.id,
         method: 'stripe'

@@ -3,7 +3,9 @@ const productController = require('../controllers/productController');
 const { 
   getPendingSellers,
   approveSeller,
-  rejectSeller
+  rejectSeller,
+  flagProduct,
+  getAllProducts
 } = require('../controllers/adminController');
 const { protect, isAdmin } = require('../middleware/auth');
 
@@ -33,6 +35,8 @@ router.put('/products/:id', productController.updateProduct);
 
 // Delete product (admin can delete any product)
 router.delete('/products/:id', productController.deleteProduct);
+// Flag a product and notify admin
+router.post('/flag-product', flagProduct);
 
 // Toggle product status (active/inactive)
 router.patch('/products/:id/toggle-status', async (req, res, next) => {

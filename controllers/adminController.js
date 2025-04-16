@@ -2,16 +2,22 @@ const User = require('../models/user');
 const nodemailer = require('nodemailer');
 require('dotenv').config();
 
+console.log("EMAIL_USER:", process.env.EMAIL_USER);
+console.log("EMAIL_PASSWORD:", process.env.EMAIL_PASSWORD ? "✅ Present" : "❌ Missing");
+
+
 // Configure email transporter
 const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-  port: process.env.EMAIL_PORT || 587,
+  host: process.env.EMAIL_HOST,
+  port: parseInt(process.env.EMAIL_PORT),
   secure: process.env.EMAIL_SECURE === 'true',
   auth: {
-    user: process.env.EMAIL_USER || 'admin@bytesma.com',
+    user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASSWORD
   }
 });
+
+
 
 // Get pending sellers
 exports.getPendingSellers = async (req, res) => {
@@ -31,6 +37,41 @@ exports.getPendingSellers = async (req, res) => {
     });
   }
 };
+
+// Add flagProduct backend controller
+exports.flagProduct = async (req, res) => {
+  try {
+    const { productId, title, flaggedBy, reason } = req.body;
+
+    // Optional: Store flagged products in DB (not shown here)
+
+    // Notify admin via email
+    const mailOptions = {
+      from: `"BytesMA Marketplace" <${process.env.EMAIL_USER}>`,
+      to: process.env.ADMIN_EMAIL || 'admin@bytesma.com',
+      subject: `⚠️ Product Flagged: ${title}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px;">
+          <h2>Product Flagged for Review</h2>
+          <p><strong>Title:</strong> ${title}</p>
+          <p><strong>Product ID:</strong> ${productId}</p>
+          <p><strong>Flagged By:</strong> ${flaggedBy}</p>
+          ${reason ? `<p><strong>Reason:</strong> ${reason}</p>` : ''}
+          <p>Please review this product in the admin dashboard immediately.</p>
+        </div>
+      `,
+    };
+
+    await transporter.sendMail(mailOptions);
+
+    res.json({ success: true, message: 'Product flagged and email sent to admin.' });
+  } catch (err) {
+    console.error('Error flagging product:', err);
+    res.status(500).json({ success: false, message: 'Failed to flag product.' });
+  }
+};
+
+
 
 // Approve a seller
 exports.approveSeller = async (req, res) => {
