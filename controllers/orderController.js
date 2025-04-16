@@ -101,55 +101,74 @@ exports.createCheckoutSession = async (req, res, next) => {
 
 // Handle webhook events from Stripe
 // In orderController.js
-exports.handleStripeWebhook = async (req, res, next) => {
+
+exports.handleStripeWebhook = async (req, res) => {
   try {
     const signature = req.headers['stripe-signature'];
     const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-    
-    let event;
-    try {
-      event = stripe.webhooks.constructEvent(
-        req.body,
-        signature,
-        process.env.STRIPE_WEBHOOK_SECRET
-      );
-    } catch (err) {
-      console.error('Webhook verification failed:', err);
-      return res.status(400).send(`Webhook Error: ${err.message}`);
-    }
-    
+
+    const event = stripe.webhooks.constructEvent(
+      req.body,
+      signature,
+      process.env.STRIPE_WEBHOOK_SECRET
+    );
+
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object;
-      
-      console.log('Webhook Complete Session:', {
-        metadata: session.metadata,
-        sessionId: session.id
-      });
-      
-      // Update order with session details
-      const updatedOrder = await Order.findOneAndUpdate(
-        { 
-          product: session.metadata.productId, 
-          buyer: session.metadata.buyerId,
-          status: 'pending'
-        },
-        { 
-          status: 'paid',
-          paymentIntentId: session.id,  // Use session ID as payment intent
-          paymentDetails: {
-            sessionId: session.id,
-            method: 'stripe'
+      const isCartCheckout = session.metadata?.cartCheckout === 'true';
+
+      if (isCartCheckout) {
+        const userId = session.metadata.userId;
+        const productIds = session.metadata.productIds?.split(',') || [];
+
+
+        const updates = productIds.map(productId => (
+          Order.findOneAndUpdate(
+            {
+              buyer: new mongoose.Types.ObjectId(userId),
+              product: new mongoose.Types.ObjectId(productId),
+              status: 'pending'
+            },
+            {
+              status: 'paid',
+              paymentIntentId: session.payment_intent || session.id,
+              paymentDetails: {
+                sessionId: session.id,
+                method: 'stripe'
+              },
+              updatedAt: new Date()
+            },
+            { new: true }
+          )
+        ));
+
+        await Promise.all(updates);
+        console.log('✅ Cart orders updated for session:', session.id);
+      } else {
+        await Order.findOneAndUpdate(
+          {
+            buyer: new mongoose.Types.ObjectId(session.metadata.buyerId),
+            product: new mongoose.Types.ObjectId(session.metadata.productId),
+            status: 'pending'
           },
-          updatedAt: Date.now()
-        },
-        { new: true }
-      );
-      
-      console.log('Webhook Order Update:', updatedOrder);
+          {
+            status: 'paid',
+            paymentIntentId: session.payment_intent || session.id,
+            paymentDetails: {
+              sessionId: session.id,
+              method: 'stripe'
+            },
+            updatedAt: new Date()
+          },
+          { new: true }
+        );
+
+        console.log('✅ Single product order updated for session:', session.id);
+      }
     }
-    
+
     res.status(200).json({ received: true });
-  }catch (error) {
+  } catch (error) {
     console.error('Webhook processing error:', error);
     res.status(500).send('Webhook processing failed');
   }
@@ -281,41 +300,159 @@ exports.getDownloadUrl = async (req, res, next) => {
   }
 };
 
+// Add this function to your orderController.js file
 
+// Handler for cart checkout success
+// Handler for cart checkout success
+// In orderController.js - Add or update the getCartSuccessfulOrder function
 
-exports.getSuccessfulOrder = async (req, res) => {
+exports.getCartSuccessfulOrder = async (req, res) => {
   try {
     const { sessionId } = req.params;
     
-    const order = await Order.findOne({ 
+    if (!sessionId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Session ID is required'
+      });
+    }
+    
+    console.log(`Fetching cart orders for session ID: ${sessionId}`);
+    
+    // Look for all orders with matching session ID - with more flexible matching
+    const orders = await Order.find({
       $or: [
         { paymentIntentId: sessionId },
         { 'paymentDetails.sessionId': sessionId }
       ],
-      buyer: req.user._id
+      buyer: req.user._id,
+      status: 'paid'
     })
     .populate('product')
     .populate('seller', 'name')
     .populate('buyer', 'name email');
     
-    if (!order) {
+    if (!orders || orders.length === 0) {
+      console.warn(`No paid orders found for session ${sessionId}`);
+      
+      // As a fallback, check for any recent orders
+      // This helps in cases where the webhook processed the order but didn't
+      // properly save the session ID
+      const recentOrders = await Order.find({
+        buyer: req.user._id,
+        status: 'paid'
+      })
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .populate('product')
+      .populate('seller', 'name')
+      .populate('buyer', 'name email');
+      
+      // Only return recent orders if they were created very recently
+      const lastFiveMinutes = new Date(Date.now() - 5 * 60 * 1000);
+      const recentEnoughOrders = recentOrders.filter(order => 
+        new Date(order.createdAt) > lastFiveMinutes
+      );
+      
+      if (recentEnoughOrders.length > 0) {
+        console.log(`Found ${recentEnoughOrders.length} recent orders as fallback`);
+        return res.status(200).json({
+          success: true,
+          orders: recentEnoughOrders,
+          order: recentEnoughOrders[0],
+          note: "Using recent orders as fallback"
+        });
+      }
+      
       return res.status(404).json({
         success: false,
-        message: 'Order not found'
+        message: 'No orders found for this session'
       });
     }
     
     res.status(200).json({
       success: true,
-      order
+      orders,
+      order: orders[0] // For backward compatibility
     });
   } catch (error) {
+    console.error('Error getting cart orders:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to retrieve order details'
     });
   }
 };
+
+exports.getSuccessfulOrder = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+
+    // First try with the session ID
+    const orders = await Order.find({
+      $or: [
+        { paymentIntentId: sessionId },
+        { 'paymentDetails.sessionId': sessionId }
+      ],
+      buyer: req.user._id,
+      status: 'paid'
+    })
+    .populate('product')
+    .populate('seller', 'name')
+    .populate('buyer', 'name email');
+
+    if (!orders || orders.length === 0) {
+      console.warn(`No paid orders found for session ${sessionId}`);
+      
+      // As a fallback, check for any recent orders
+      const recentOrders = await Order.find({
+        buyer: req.user._id,
+        status: 'paid'
+      })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .populate('product')
+      .populate('seller', 'name')
+      .populate('buyer', 'name email');
+      
+      // Only return recent orders if they were created very recently
+      const lastFiveMinutes = new Date(Date.now() - 5 * 60 * 1000);
+      const recentEnoughOrders = recentOrders.filter(order => 
+        new Date(order.createdAt) > lastFiveMinutes
+      );
+      
+      if (recentEnoughOrders.length > 0) {
+        console.log(`Found ${recentEnoughOrders.length} recent orders as fallback`);
+        return res.status(200).json({
+          success: true,
+          orders: recentEnoughOrders,
+          order: recentEnoughOrders[0],
+          note: "Using recent orders as fallback"
+        });
+      }
+      
+      return res.status(404).json({
+        success: false,
+        message: 'No completed orders found for this session'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      orders,
+      order: orders[0] // fallback for single view
+    });
+  } catch (error) {
+    console.error('Error getting successful order:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve order details'
+    });
+  }
+};
+
+
+
 
 
 // Add this to your orderController.js
@@ -343,7 +480,13 @@ exports.createCartCheckoutSession = async (req, res, next) => {
     
     // Initialize line items for Stripe
     const lineItems = [];
-    const metadata = { userId: userId.toString() };
+    const metadata = {
+      userId: userId.toString(),
+      cartCheckout: 'true',
+      productIds: validItems.map(item => item.product._id.toString()).join(','), // ✅ Ensure this is passed
+    };
+    
+
     
     // Add cart items to line items
     for (let i = 0; i < cart.items.length; i++) {

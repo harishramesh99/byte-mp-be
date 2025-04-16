@@ -1,28 +1,24 @@
 const express = require('express');
-const orderController = require('../controllers/orderController');
-const authMiddleware = require('../middleware/auth');
-
 const router = express.Router();
+const orderController = require('../controllers/orderController');
+const { protect } = require('../middleware/auth');
 
-// Webhook route (before authentication middleware)
-router.post('/webhook', 
-  express.raw({ type: 'application/json' }), 
-  orderController.handleStripeWebhook
-);
+// Protected routes
+router.use(protect);
 
-// All other routes require authentication
-router.use(authMiddleware.protect);
+// Get user's purchases
+router.get('/my-purchases', orderController.getMyPurchases);
 
-// Purchase success route WITH AUTHENTICATION
-router.get('/success/:sessionId', 
-  authMiddleware.protect,  // Ensure authentication middleware is applied
-  orderController.getSuccessfulOrder
-);
+// Get user's sales
+router.get('/my-sales', orderController.getMySales);
 
-// Other existing routes...
-router.post('/checkout', authMiddleware.isBuyer, orderController.createCheckoutSession);
-router.get('/my-purchases', authMiddleware.isBuyer, orderController.getMyPurchases);
-router.get('/:orderId/download', authMiddleware.isBuyer, orderController.getDownloadUrl);
-router.get('/my-sales', authMiddleware.isSeller, orderController.getMySales);
+// Create checkout session for single product
+router.post('/checkout', orderController.createCheckoutSession);
 
-module.exports = router;    
+// Get download URL
+router.get('/:orderId/download', orderController.getDownloadUrl);
+
+// Success route for single product checkout
+router.get('/success/:sessionId', orderController.getSuccessfulOrder);
+
+module.exports = router;
