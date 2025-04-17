@@ -5,7 +5,11 @@ const {
   approveSeller,
   rejectSeller,
   flagProduct,
-  getAllProducts
+  getDashboardMetrics,
+  getAllUsers,
+  getProductStatistics,
+  getSalesReport,
+  toggleProductStatus
 } = require('../controllers/adminController');
 const { protect, isAdmin } = require('../middleware/auth');
 
@@ -35,40 +39,18 @@ router.put('/products/:id', productController.updateProduct);
 
 // Delete product (admin can delete any product)
 router.delete('/products/:id', productController.deleteProduct);
+
 // Flag a product and notify admin
 router.post('/flag-product', flagProduct);
 
 // Toggle product status (active/inactive)
-router.patch('/products/:id/toggle-status', async (req, res, next) => {
-  try {
-    const Product = require('../models/product');
-    const product = await Product.findById(req.params.id);
-    
-    if (!product) {
-      return res.status(404).json({
-        success: false,
-        message: 'Product not found',
-      });
-    }
-    
-    // Toggle active status
-    product.active = !product.active;
-    product.updatedAt = Date.now();
-    await product.save();
-    
-    res.status(200).json({
-      success: true,
-      message: `Product ${product.active ? 'activated' : 'deactivated'} successfully`,
-      product,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
+// Toggle product status (active/inactive)
+router.patch('/products/:id/toggle-status', toggleProductStatus);
 
-
+// Fix missing seller status
 router.post('/fix-missing-seller-status', async (req, res) => {
   try {
+    const User = require('../models/user');
     const result = await User.updateMany(
       { role: 'seller', status: { $exists: false } },
       { $set: { status: 'pending' } }
@@ -83,5 +65,16 @@ router.post('/fix-missing-seller-status', async (req, res) => {
   }
 });
 
+// NEW ROUTES BELOW
+
+// Dashboard metrics
+router.get('/dashboard-metrics', getDashboardMetrics);
+
+// User management
+router.get('/users', getAllUsers);
+
+// Reports routes
+router.get('/reports/product-statistics', getProductStatistics);
+router.get('/reports/sales', getSalesReport);
 
 module.exports = router;
