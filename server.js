@@ -38,7 +38,7 @@ app.use(cors({
     'https://op3u1044ch.execute-api.us-east-1.amazonaws.com/prod',
     'https://onk.bytesma.com',
     'https://api.bytesma.com',
-    'https://byte-admin.vercel.app/'
+    'https://byte-admin.vercel.app'
   ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
