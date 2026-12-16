@@ -112,7 +112,7 @@ Create a local `.env` file in the project root. The following example lists conf
 ```dotenv
 PORT=3000
 NODE_ENV=development
-MONGODB_URI=mongodb://localhost:27017/byte-marketplace
+MONGODB_URI=mongodb://localhost:27017/[project-name]
 
 # Stripe
 STRIPE_SECRET_KEY=
@@ -211,6 +211,8 @@ The repository includes Elastic Beanstalk configuration in `.ebextensions/` and 
 Use test-mode payments and a non-production database when validating the deployment.
 
 ## Security Considerations
+
+[For any user who want to fork and use this for project]
 
 - Keep service account credentials, API keys and database credentials out of the repository.
 - Use role-based authorization for seller and admin operations.
